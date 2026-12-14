@@ -11,7 +11,11 @@ const index = buildSearchIndex({
     { id: 'iphone-15-pro-max', name: 'iPhone 15 Pro Max', slug: 'iphone-15-pro-max', type: 'model', parentId: 'iphone', order: 2 },
     { id: 'samsung', name: 'Samsung', slug: 'samsung', type: 'brand', parentId: null, order: 2 },
   ],
-  productTypes: [{ id: 'screens', name: 'Screens', slug: 'screens', order: 1 }],
+  productTypes: [
+    { id: 'screens', name: 'Screens', slug: 'screens', order: 2 },
+    { id: 'batteries', name: 'Batteries', slug: 'batteries', order: 0 },
+    { id: 'cameras', name: 'Cameras', slug: 'cameras', order: 1 },
+  ],
   products: [
     { id: 'exact-sku', sku: 1234, slug: 'exact-sku', name: 'Premium display', productTypeId: 'screens', brandIds: ['apple'], seriesIds: ['iphone'], modelIds: ['iphone-15-pro'], primaryImagePath: null, retailPriceCents: 1000, stockQty: 2 },
     { id: 'name-match', sku: 9912, slug: 'name-match', name: '1234 display assembly', productTypeId: 'screens', brandIds: ['apple'], seriesIds: ['iphone'], modelIds: ['iphone-15-pro'], primaryImagePath: null, retailPriceCents: 2000, stockQty: 1 },
@@ -21,6 +25,10 @@ const index = buildSearchIndex({
 
 test('search normalization is case and diacritic insensitive', () => {
   assert.equal(normalizeSearchText('  ĀBOLU   Ekrāns '), 'abolu ekrans');
+});
+
+test('Search panel product type options follow the same explicit order sequence as Admin', () => {
+  assert.deepEqual(index.productTypes.map((type) => type.id), ['batteries', 'cameras', 'screens']);
 });
 
 test('all query words must match across indexed catalog fields', () => {
