@@ -10,6 +10,7 @@
     "test": "node --test tests/*.test.mjs",
     "bootstrap-admin": "node scripts/bootstrap-admin.mjs",
     "backfill-service-links": "node scripts/backfill-service-links.mjs",
+    "reset-stock-99": "node scripts/reset-product-stock-99.mjs",
     "test:emulators": "node scripts/run-emulator-tests.mjs"
   },
   "dependencies": {

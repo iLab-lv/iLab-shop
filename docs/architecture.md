@@ -263,6 +263,8 @@ Reusable Admin UI: `app/admin/components/`.
 
 Server helpers include `lib/adminProducts.js`, `lib/adminDevices.js`, `lib/adminProductTypes.js`, `lib/adminUsers.js`, `lib/adminDashboard.js`, `lib/shopOrders.js`, and `lib/shopInquiries.js`.
 
+Collapsed Product rows expose an active/inactive toggle through `/api/admin/products/[id]/status`. This catalog-management mutation validates the status, checks `expectedUpdatedAt`, and transactionally updates only `status` and `updatedAt`; the full Product editor continues to use the standard Product update route.
+
 The Admin Dashboard loads its operational snapshot server-side. `lib/adminDashboard.js` issues bounded calendar-window, filtered-attention, and limited-recent Firestore queries; `lib/adminDashboardMetrics.mjs` owns the pure Europe/Riga calendar aggregation and reporting rules.
 
 Admin mutations must authorize server-side. `lib/auth/adminMutationAuth.js` provides the established mutation guard/same-origin pattern. Origin validation resolves the effective public origin from standard proxy headers so custom-domain requests remain valid without accepting unrelated origins.
