@@ -123,5 +123,5 @@ export default function PartInquiryCard({ source, brand = null, model = null, pr
     </form> : null}
   </section>;
 
-  return panel ? <ShopFullscreenPanel id="shop-part-inquiry-panel" title="Part inquiry" open={panelOpen} onClose={onPanelClose} returnFocusRef={returnFocusRef}><div className={styles.panelContent}>{content}</div></ShopFullscreenPanel> : content;
+  return panel ? <ShopFullscreenPanel id="shop-part-inquiry-panel" title={productRequest ? 'Product inquiry' : 'Part inquiry'} variant="drawer" open={panelOpen} onClose={onPanelClose} returnFocusRef={returnFocusRef}><div className={styles.panelContent}>{content}</div></ShopFullscreenPanel> : content;
 }

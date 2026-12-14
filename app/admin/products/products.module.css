@@ -202,7 +202,17 @@
   transition: opacity 120ms ease;
 }
 
-.productSummary { display: grid; grid-template-columns: 52px minmax(180px, 1.5fr) minmax(160px, 1fr) auto auto; gap: 14px; align-items: center; width: 100%; }
+.productSummary { display: grid; grid-template-columns: 52px minmax(180px, 1.5fr) minmax(160px, 1fr) auto; gap: 14px; align-items: center; width: 100%; }
+.rowActions { display: flex; flex: none; width: 144px; align-items: center; justify-content: flex-end; gap: 8px; margin-right: 14px; }
+.statusToggle { display: inline-flex; flex: none; width: 96px; align-items: center; justify-content: center; padding: 5px; border: 0; background: transparent; cursor: pointer; }
+.statusToggle:hover:not(:disabled) { filter: brightness(.96); }
+.statusToggle:focus-visible { border-radius: var(--radius-sm); outline: 2px solid var(--color-focus-ring); outline-offset: 1px; }
+.statusToggle:disabled { cursor: wait; opacity: .7; }
+.deleteIconButton { display: inline-flex; width: 32px; height: 32px; flex: none; align-items: center; justify-content: center; padding: 7px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-danger); background: var(--color-surface); cursor: pointer; }
+.deleteIconButton svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.deleteIconButton:hover:not(:disabled) { border-color: var(--color-danger); background: var(--color-danger-soft); }
+.deleteIconButton:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.deleteIconButton:disabled { cursor: wait; opacity: .6; }
 .productIdentity { display: grid; min-width: 0; gap: var(--space-xs); }
 .productIdentity strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .productIdentity small, .priceGrid small { color: var(--color-text-muted); font-size: .7rem; }

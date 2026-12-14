@@ -21,6 +21,7 @@ export default function AdminAccordionRow({
   className = '',
   interactiveSummary = true,
   leadingControl = null,
+  trailingControl = null,
 }) {
   const summaryId = `${id}-summary`;
   const panelId = `${id}-editor`;
@@ -46,6 +47,7 @@ export default function AdminAccordionRow({
           <span className={styles.accordionSummaryContent}>{summary}</span>
           <span className={styles.accordionChevron} aria-hidden="true">{expanded ? '▾' : '▸'}</span>
         </button> : <div className={styles.accordionSummaryContent}>{summary}</div>}
+        {trailingControl}
       </div>
       {expanded ? <div className={styles.accordionPanel} id={panelId} role="region" aria-labelledby={summaryId}>
         <div className={styles.accordionPanelInner}>{children}</div>

@@ -1,6 +1,6 @@
 .card { margin-top: clamp(32px, 5vw, 64px); padding: clamp(20px, 3vw, 32px); border: 1px solid var(--color-border); border-radius: var(--radius-xl); background: var(--color-surface); box-shadow: var(--shadow-sm); }
-.panelContent { width: min(100%, 920px); margin: 0 auto; padding: clamp(20px, 4vw, 48px); }
-.panelCard { margin: 0; }
+.panelContent { width: 100%; margin: 0; padding: 0; }
+.panelCard { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .compact { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .availabilityAction { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .compact .availabilityAction { align-items: stretch; flex-direction: column; }
@@ -41,4 +41,19 @@
 @media (min-width: 768px) { .editorialPrompt { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 32px; }.editorialPrompt .intro > div { grid-column: 1; }.editorialPrompt .toggle { grid-column: 2; grid-row: 1; } }
 @media (max-width: 640px) { .editorialPrompt { margin-top: var(--space-xl); padding: 22px 18px; }.editorialPrompt .toggle { justify-self: stretch; } }
 @media (max-width: 640px) { .intro { align-items: stretch; flex-direction: column; }.toggle, .submit { width: 100%; }.contactFields { grid-template-columns: 1fr; }.form { padding-top: 20px; } }
+.panelCard .intro { display: block; margin: 0 0 var(--space-xl); }
+.panelCard .eyebrow { margin-bottom: var(--space-sm); color: var(--color-shop-ink-secondary); font-family: var(--font-family-shop-mono); font-size: 11px; font-weight: var(--font-weight-regular); letter-spacing: .1em; }
+.panelCard .intro h2 { max-width: 26ch; margin: 0; font-size: 1.35rem; font-weight: var(--font-weight-medium); line-height: 1.25; }
+.panelCard .intro p:not(.eyebrow) { margin-top: var(--space-md-sm); color: var(--color-shop-ink-secondary); font-size: .92rem; line-height: 1.55; }
+.panelCard .form { max-width: none; gap: 0; padding-top: 0; }
+.panelCard .context { padding: var(--space-md) 0; border: 0; border-top: 1px solid var(--color-shop-hairline); border-radius: 0; background: transparent; }
+.panelCard .context + .context { padding-top: 0; border-top: 0; }
+.panelCard .context span,.panelCard .field { color: var(--color-shop-ink-secondary); font-family: var(--font-family-shop-mono); font-size: 11px; font-weight: var(--font-weight-regular); letter-spacing: .08em; text-transform: uppercase; }
+.panelCard .field { gap: var(--space-sm); margin-top: var(--space-lg); }
+.panelCard .field input,.panelCard .field textarea { min-height: 48px; padding: var(--space-md-sm); border-radius: 0; border-color: var(--color-shop-hairline); background: transparent; font-family: var(--font-family-shop); font-size: .92rem; }
+.panelCard .field textarea { min-height: 104px; }
+.panelCard .contactFields { grid-template-columns: 1fr; gap: 0; }
+.panelCard .help { margin: var(--space-sm) 0 0; color: var(--color-shop-ink-secondary); font-size: .78rem; line-height: 1.5; }
+.panelCard .submit { width: 100%; min-height: 48px; justify-self: stretch; margin-top: var(--space-lg); border-radius: 0; font-weight: var(--font-weight-medium); }
+.panelCard .error,.panelCard .success { border-radius: 0; }
 @media (prefers-reduced-motion: reduce) { .toggle, .submit { transition: none; } }
