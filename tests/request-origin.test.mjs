@@ -22,6 +22,22 @@ test('accepts the public origin supplied by a trusted reverse proxy', () => {
   })), true);
 });
 
+test('accepts configured public origin when a proxy rewrites request host metadata', () => {
+  const previousOrigin = process.env.SHOP_PUBLIC_ORIGIN;
+  process.env.SHOP_PUBLIC_ORIGIN = 'https://ilab.lv';
+  try {
+    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/guest-orders/access', {
+      origin: 'https://ilab.lv',
+      host: 'internal:3000',
+      'x-forwarded-host': 'deployment.internal',
+      'x-forwarded-proto': 'https',
+    })), true);
+  } finally {
+    if (previousOrigin === undefined) delete process.env.SHOP_PUBLIC_ORIGIN;
+    else process.env.SHOP_PUBLIC_ORIGIN = previousOrigin;
+  }
+});
+
 test('rejects absent, malformed, non-http, and cross-origin values', () => {
   const url = 'http://internal:3000/shop/api/admin/users/1';
   const proxyHeaders = { host: 'internal:3000', 'x-forwarded-host': 'shop.ilab.lv', 'x-forwarded-proto': 'https' };
