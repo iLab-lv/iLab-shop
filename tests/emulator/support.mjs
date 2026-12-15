@@ -180,6 +180,8 @@ export async function withActualFirebaseAdmin(relativePath, extraMocks = {}) {
   const registry = {
     'server-only': {},
     './firebaseAdmin': { db, firebaseStorageBucket: bucket, serverTimestamp: admin.firestore.FieldValue.serverTimestamp },
+    './guestOrderAccess.js': { createGuestOrderAccessRecord: () => { throw new Error('Guest access is not initialized by the account-only emulator harness.'); } },
+    './guestOrderAccess.mjs': { GUEST_ORDER_ACCESS_COLLECTION: 'shopGuestOrderAccess', GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
     ...extraMocks,
   };
   return loadServerModule(relativePath, registry);

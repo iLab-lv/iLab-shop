@@ -20,7 +20,7 @@ async function harness(options={}){
  const files=new Map(options.exists?[[fixture().pdf.storagePath,buffer]]:[]),deleted=[];
  const firebaseStorageBucket={file(path){assert.match(path,/^shop\/invoices\//);return{exists:async()=>[files.has(path)],download:async()=>{downloads++;await options.beforeDownload?.();if(options.downloadError)throw options.downloadError;return[files.get(path)??buffer];},save:async(data,config)=>{saves++;assert.equal(data,buffer);assert.equal(config.metadata.cacheControl,'private, max-age=0, no-store');assert.equal(config.resumable,false);await options.beforeSave?.();if(options.saveError)throw options.saveError;files.set(path,data);},delete:async()=>{await options.beforeDelete?.();deleted.push(path);files.delete(path);}};}};
  const service=await loadServerModule('../../lib/invoices/invoiceService.js',{'server-only':{},'../firebaseAdmin':{db,firebaseStorageBucket},'./invoicePdf':{renderInvoicePdf:async(value)=>{renders++;rendered.push(structuredClone(value));await options.beforeRender?.();if(options.renderError)throw options.renderError;return buffer;}}});
- const orders=await loadServerModule('../../lib/shopOrders.js',{'server-only':{},'./firebaseAdmin':{db,firebaseStorageBucket,serverTimestamp:()=>new Date()},'./invoices/invoiceService':{generateInvoicePdfSafely:service.generateInvoicePdfSafely}});
+ const orders=await loadServerModule('../../lib/shopOrders.js',{'server-only':{},'./firebaseAdmin':{db,firebaseStorageBucket,serverTimestamp:()=>new Date()},'./invoices/invoiceService':{generateInvoicePdfSafely:service.generateInvoicePdfSafely},'./guestOrderAccess.js':{createGuestOrderAccessRecord:()=>{}},'./guestOrderAccess.mjs':{GUEST_ORDER_ACCESS_COLLECTION:'shopGuestOrderAccess',GUEST_ORDER_RATE_LIMIT_COLLECTION:'shopGuestCheckoutLimits'}});
  return {...service,deleteOrder:orders.deleteOrder,...store,counts:()=>({renders,saves,downloads}),invoice:()=>store.rows()['shopInvoices/test-order']??null,updates,rendered,buffer,files,deleted};
 }
 
@@ -146,12 +146,16 @@ test('deletion during an already-authorized download returns missing instead of 
 });
 
 async function routeHarness(){
- let session=null,sessionError=null,found=fixture(),pdfError=null,reads=0,generations=0;
+ let session=null,sessionError=null,found=fixture(),pdfError=null,reads=0,generations=0,guestOrder=null;
  const route=await loadServerModule('../../app/api/invoices/[orderId]/route.js',{
   '../../../../lib/auth/sessionAuth':{getSessionUserProfile:async()=>{if(sessionError)throw sessionError;return session;}},
+  '../../../../lib/auth/roles.mjs':{isActiveUser:profile=>profile?.status==='active',hasPermission:profile=>['staff','admin'].includes(profile?.role),PERMISSIONS:{ACCESS_SHOP_ADMIN:'access_shop_admin'}},
   '../../../../lib/invoices/invoiceService':{getInvoice:async()=>{reads++;return found;},getInvoicePdf:async()=>{generations++;if(pdfError)throw pdfError;return{buffer:Buffer.from('%PDF fixture'),filename:'SH-2026-000001.pdf'};}},
+  'next/headers':{cookies:async()=>({get:()=>null})},
+  '../../../../lib/shopOrders':{getOrderAccessIdentity:async()=>({id:'test-order',userId:'test-owner'})},
+  '../../../../lib/guestOrderAccess':{getGuestOrderCookieAccess:async()=>guestOrder},
  });
- return{...route,setSession(value){session=value;},setSessionError(error){sessionError=error;},setFound(value){found=value;},setPdfError(error){pdfError=error;},counts:()=>({reads,generations})};
+ return{...route,setSession(value){session=value;},setSessionError(error){sessionError=error;},setFound(value){found=value;},setGuestOrder(value){guestOrder=value;},setPdfError(error){pdfError=error;},counts:()=>({reads,generations})};
 }
 const session=(uid='test-owner',role='customer',status='active')=>({token:{uid},profile:{role,status}});
 const request=(query='')=>new Request(`https://example.invalid/shop/api/invoices/test-order${query}`);
@@ -164,7 +168,15 @@ test('invoice route denies anonymous/inactive/cross-account customers before PDF
  h.setSession(session('test-owner','customer','disabled'));
  privateResponse(await h.GET(request(),context),401);assert.equal(h.counts().reads,0);
  h.setSession(session('other-customer'));
- privateResponse(await h.GET(request(),context),403);assert.deepEqual(h.counts(),{reads:1,generations:0});
+ privateResponse(await h.GET(request(),context),403);assert.deepEqual(h.counts(),{reads:0,generations:0});
+});
+
+test('guest invoice route requires the matching scoped session before invoice lookup',async()=>{
+ const h=await routeHarness();h.setFound({...fixture(),userId:null});
+ privateResponse(await h.GET(request(),context),401);assert.equal(h.counts().reads,0);
+ h.setGuestOrder({id:'test-order',userId:null});
+ const response=await h.GET(request(),context);privateResponse(response,200);
+ assert.equal(response.headers.get('content-type'),'application/pdf');assert.equal(h.counts().reads,1);assert.equal(h.counts().generations,1);
 });
 
 test('invoice owner and active staff/admin can view/download PDF using private responses',async()=>{

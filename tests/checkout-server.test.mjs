@@ -21,6 +21,8 @@ async function ordersHarness(overrides = {}) {
   const api = await loadServerModule('../../lib/shopOrders.js', {
     'server-only': {}, './firebaseAdmin': { db: store.db, firebaseStorageBucket: {}, serverTimestamp: () => new Date('2026-11-03T12:00:00Z') },
     './invoices/invoiceService': { generateInvoicePdfSafely: async () => { pdfAttempts += 1; } },
+    './guestOrderAccess.js': { createGuestOrderAccessRecord: (transaction, id, now) => transaction.create(store.db.collection('shopGuestOrderAccess').doc(id), { orderId: id, version: 1, linkExpiresAt: now + 30 * 24 * 60 * 60 * 1000, createdAt: new Date(now), updatedAt: new Date(now) }) },
+    './guestOrderAccess.mjs': { GUEST_ORDER_ACCESS_COLLECTION: 'shopGuestOrderAccess', GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
   });
   return { ...store, ...api, pdfAttempts: () => pdfAttempts };
 }
@@ -36,6 +38,20 @@ test('real order transaction recalculates price, snapshots invoice and subtracts
   assert.deepEqual(h.rows()[`shopCarts/${uid}`].items, [{ productId: 'p', quantity: 2 }, { productId: 'other', quantity: 1 }]);
   assert.equal(Object.keys(h.rows()).filter((key) => key.startsWith('shopInvoices/')).length, 1);
   assert.equal(h.pdfAttempts(), 1);
+});
+
+test('guest order uses retail pricing, creates scoped access and enforces a transactional rate limit', async () => {
+  const h = await ordersHarness({ stockQty: 5 });
+  const rateKey = 'email_' + 'a'.repeat(64);
+  const order = await h.createOrder(payload(), null, { guestRateLimitKeys: [rateKey] });
+  assert.equal(order.userId, null);
+  assert.equal(order.items[0].unitPriceCents, 1000);
+  assert.equal(order.items[0].priceSource, 'retail');
+  assert.equal(h.rows()[`shopGuestOrderAccess/${order.id}`].orderId, order.id);
+  assert.equal(h.rows()[`shopGuestCheckoutLimits/${rateKey}`].count, 1);
+  assert.equal(h.rows()['shopProducts/p'].stockQty, 4);
+  assert.deepEqual(h.rows()[`shopCarts/${uid}`].items[0], { productId: 'p', quantity: 3 });
+  await assert.rejects(h.createOrder(payload(2), null), /guest_rate_limit_unavailable/);
 });
 
 test('concurrent last-unit purchases only commit one order in the isolated transactional double', async () => {
@@ -72,7 +88,7 @@ test('stale prices, stock/status, quantities and anonymous orders fail without m
   const h = await ordersHarness();
   await assert.rejects(h.createOrder({ ...payload(), expectedTotalCents: 999 }, session), /price_changed/);
   await assert.rejects(h.createOrder({ ...payload(), items: [{ productId: 'p', quantity: 0 }] }, session), /Invalid cart/);
-  await assert.rejects(h.createOrder(payload(), null), /authentication_required/);
+  await assert.rejects(h.createOrder(payload(), null), /guest_rate_limit_unavailable/);
   for (const fields of [{ stockQty: 0 }, { status: 'inactive' }]) {
     const inactive = await ordersHarness(fields);
     await assert.rejects(inactive.createOrder(payload(), session), /cart_changed/);
@@ -85,12 +101,19 @@ test('Order route independently rejects unauthenticated requests, cross-origin r
   let currentSession = null, createCount = 0;
   const route = await loadServerModule('../../app/api/orders/route.js', {
     '../../../lib/auth/sessionAuth': { getSessionUserProfile: async () => currentSession },
+    '../../../lib/auth/roles.mjs': { isActiveUser: (profile) => profile?.status === 'active' },
     '../../../lib/shopOrders': { createOrder: async () => { createCount++; throw new Error('Invalid cart item.'); }, serializeOrder: (value) => value },
     '../../../lib/auth/userProfiles': { updateCustomerProfileDefaults: async () => {} },
+    '../../../lib/orderSubmission.mjs': { createOrderWithProfileDefaults: async (input, session, { createOrder }) => ({ order: await createOrder(input, session), profileSaved: null }) },
+    '../../../lib/auth/requestOrigin.mjs': { isSameOriginRequest: (request) => request.headers.get('origin') === 'https://ilab.lv' },
+    'next/headers': { cookies: async () => ({ set: () => {} }) },
+    '../../../lib/guestOrderAccess': { createGuestOrderSession: async () => ({ token: 'test-session' }) },
+    '../../../lib/guestOrderAccess.mjs': { GUEST_ORDER_ACCESS_COOKIE: 'ilab_shop_guest_order', getGuestCheckoutRateLimitKeys: () => [], isGuestOrderAccessConfigured: () => false },
+    '../../../lib/orderConfirmationEmail': { sendOrderConfirmation: async () => ({ sent: false, status: 'not_configured' }) },
   });
-  const request = (origin = 'https://ilab.lv') => new Request('https://ilab.lv/shop/api/orders', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(payload()) });
+  const request = (origin = 'https://ilab.lv') => new Request('https://ilab.lv/shop/api/orders', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload(), ...(currentSession ? { expectedUid: currentSession.token.uid } : {}) }) });
   const anonymous = await route.POST(request());
-  assert.equal(anonymous.status, 401);
+  assert.equal(anonymous.status, 503);
   assert.match(anonymous.headers.get('cache-control'), /private, no-store/);
   assert.equal(createCount, 0);
   currentSession = session;

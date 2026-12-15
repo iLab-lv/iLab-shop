@@ -180,15 +180,15 @@ S1 account persistence: `shopCarts/{verifiedUid}` is server-owned. `/api/cart/ac
 Merge by Product ID union; overlapping lines keep the larger of guest/account quantities. There are no variants. Keep unavailable/over-stock lines for review, not silent stock clamping. Existing limits remain 99 per line and 100 lines; oversized merges reject atomically. Transactional add/set/remove/clear operations avoid stale whole-basket replacement. Recent operation UUIDs deduplicate retries (bounded 100 receipts). Successful Order creation subtracts only purchased quantities from the saved account cart in the same transaction; replaying an Order does not subtract twice. Re-resolve current price/stock after identity changes and reject late responses from an earlier identity/basket.
 
 ## Checkout identity/profile semantics
-Checkout requires an authenticated active account. Guest browsing and Cart use remain available, but unauthenticated Checkout opens the existing login/normal-customer registration experience before continuing. New Orders always store the authenticated UID; legacy guest Orders remain readable.
+Checkout is available to guests and authenticated active accounts. Guest browsing and Cart use remain available without signing in. Guest Orders use Retail pricing; Wholesale pricing requires an authenticated active Partner, Staff, or Admin account. New authenticated Orders store the UID; new guest Orders store `userId: null`; legacy guest Orders remain readable.
 
-The current `users/{uid}` Profile provides reusable Checkout defaults: name, phone, optional company name/registration/VAT fields, and optional `billingAddress`. Older User documents without `billingAddress` remain valid and are read as an empty address. Pickup location is not a billing address.
+For authenticated Checkout, the current `users/{uid}` Profile provides reusable defaults: name, phone, optional company name/registration/VAT fields, and optional `billingAddress`. Guest Checkout starts with blank contact defaults and does not create or update a User Profile. Older User documents without `billingAddress` remain valid and are read as an empty address. Pickup location is not a billing address.
 
 Checkout initializes from the server-authoritative User Profile, then keeps an editable client draft for the current Order. The submitted customer/company/address values are validated and snapshotted into the Order; invoice buyer details and the PDF are derived from that Order snapshot, never from a live Profile read. Historical Orders, issued Invoice snapshots, and stored PDFs do not follow later Profile changes.
 
-The customer may explicitly select “Save these details to my account for future orders” (checked by default). After the Order transaction succeeds, only name, phone, company name/registration/VAT, and billing address may be saved to `users/{uid}`. Profile updates are a separate post-Order operation; failure does not invalidate the Order or Invoice and must not trigger Order/Invoice recreation. Unchecking the control prevents the Profile update. Company may be cleared for ordinary customers; approved Partner company identity remains required by existing rules.
+An authenticated customer may explicitly select “Save these details to my account for future orders” (checked by default). After the Order transaction succeeds, only name, phone, company name/registration/VAT, and billing address may be saved to `users/{uid}`. Profile updates are a separate post-Order operation; failure does not invalidate the Order or Invoice and must not trigger Order/Invoice recreation. Unchecking the control prevents the Profile update. Guest Checkout never saves details to a Profile. Company may be cleared for ordinary customers; approved Partner company identity remains required by existing rules.
 
-Checkout email is “Email for this order”: it is editable and stored only in that Order/Invoice snapshot. It is never written to `users/{uid}.email` and never changes Firebase Auth email. Account email is the sign-in identity and remains read-only in Profile; any future Auth email change belongs in a separate security flow.
+Checkout email is “Email for this order”: it is editable and stored only in that Order/Invoice snapshot. It is never written to `users/{uid}.email` and never changes Firebase Auth email. A confirmation email with the PDF Invoice attachment is sent after Order creation. Guest confirmations include an order-specific secure access link; the signed link expires after 30 days and can be reissued by matching the Order email. Account email is the sign-in identity and remains read-only in Profile; any future Auth email change belongs in a separate security flow.
 
 ## Fulfillment
 Checkout supports exactly three methods: `pickup`, `courier`, and `omniva_parcel_machine`. Only the selected method's details are submitted and validated. Pickup locations use active, ordered entries from `shopSettings/general`; Checkout preselects the location when exactly one is available, and order creation revalidates and snapshots the configured location. Courier requires a delivery address; Omniva requires a city and parcel-machine/address description. Delivery details are immutable Order snapshots and are not saved to the customer Profile.
@@ -260,7 +260,7 @@ Concurrent final-unit attempts: only one may succeed.
 ## Order snapshot
 Conceptually:
 ```text
-userId: uid
+  userId: uid | null
 customer: { name, email, phone, company|null, billingAddress }
 fulfillmentMethod: pickup | courier | omniva_parcel_machine
 pickupLocation: { id, name, address } | null

@@ -31,6 +31,8 @@ async function service(rows) {
   const api = await loadServerModule('../../lib/shopOrders.js', {
     'server-only': {}, './firebaseAdmin': { db: store.db, firebaseStorageBucket: {}, serverTimestamp: () => new Date() },
     './invoices/invoiceService': { generateInvoicePdfSafely: async () => null },
+    './guestOrderAccess.js': { createGuestOrderAccessRecord: () => {} },
+    './guestOrderAccess.mjs': { GUEST_ORDER_ACCESS_COLLECTION: 'shopGuestOrderAccess', GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
   });
   return { ...api, ...store };
 }
@@ -39,8 +41,8 @@ test('recovery looks up the committed snapshot only for its active owner and dis
   const before = h.rows();
   assert.equal((await h.getCheckoutOrder(id, session)).totalCents, 121);
   assert.equal(await h.getCheckoutOrder(id, { ...session, token: { uid: 'other' } }), null);
-  await assert.rejects(h.getCheckoutOrder(id, null), /authentication_required/);
-  await assert.rejects(h.getCheckoutOrder(id, { ...session, profile: { role: 'customer', status: 'disabled' } }), /authentication_required/);
+  assert.equal(await h.getCheckoutOrder(id, null), null);
+  assert.equal(await h.getCheckoutOrder(id, { ...session, profile: { role: 'customer', status: 'disabled' } }), null);
   assert.deepEqual(h.rows(), before);
   const deleted = await service({ [`shopOrderRequests/${id}`]: { userId: 'owner', status: 'deleted' } });
   await assert.rejects(deleted.getCheckoutOrder(id, session), /order_deleted/);
@@ -59,9 +61,11 @@ test('recovery API gives private controlled missing, expired and unavailable res
   let current = 'missing';
   const route = await loadServerModule('../../app/api/orders/[orderId]/route.js', {
     '../../../../lib/auth/sessionAuth': { getSessionUserProfile: async () => session },
-    '../../../../lib/shopOrders': { getCheckoutOrder: async () => { if (current === 'missing') return null; throw new Error(current); } },
+    '../../../../lib/shopOrders': { getCheckoutOrder: async () => { if (current === 'missing' || current === 'authentication_required') return null; throw new Error(current); }, serializeOrder: (order, id) => ({ ...order, id }) },
+    'next/headers': { cookies: async () => ({ get: () => null }) },
+    '../../../../lib/guestOrderAccess': { getGuestOrderCookieAccess: async () => null },
   });
-  for (const [mode, status] of [['missing', 404], ['authentication_required', 401], ['order_deleted', 410], ['invalid_order', 400]]) {
+  for (const [mode, status] of [['missing', 404], ['authentication_required', 404], ['order_deleted', 410], ['invalid_order', 400], ['unavailable', 503]]) {
     current = mode;
     const result = await route.GET(new Request('http://localhost/shop/api/orders/test'), { params: Promise.resolve({ orderId: id }) });
     assert.equal(result.status, status);

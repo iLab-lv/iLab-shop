@@ -21,10 +21,10 @@ test('fixed dock submits the existing native Checkout form and shares only submi
   assert.match(dock, /Placing order…/);
   assert.match(dock, /status === 'loading' \|\| !valid \|\| items\.length === 0/);
   assert.match(checkout, /id=\{CHECKOUT_FORM_ID\}[^>]*onSubmit=\{submit\}/);
-  assert.match(checkout, /setOrder\(\{ \.\.\.result\.order, profileSaveFailed: result\.profileSaved === false \}\)/);
+  assert.match(checkout, /setOrder\(\{ \.\.\.result\.order, profileSaveFailed: result\.profileSaved === false, confirmationEmailStatus: result\.emailStatus \}\)/);
   assert.match(checkout, /View invoice/);
   assert.match(checkout, /Download invoice/);
-  assert.match(checkout, /href="\/account#orders"/);
+  assert.match(checkout, /<Link href="\/account#orders">View orders in Account<\/Link>/);
   assert.doesNotMatch(checkout, /router\.replace|router\.refresh/);
   assert.match(checkout, /cart\.completeOrder\(\)/);
   assert.match(dock, /isCheckout && orderPlaced \? null/);
