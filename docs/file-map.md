@@ -32,8 +32,12 @@ app/
     checkout/
       page.js
       CheckoutClient.js
-      CheckoutAuthGate.js
+      CheckoutAuthGate.js              retained auth modal surface (not required for guest checkout)
       checkout.module.css
+    guest-order/
+      access/page.js                     signed link landing page
+      access/GuestOrderAccessClient.js   fragment token exchange form
+      [orderId]/page.js                  guest order summary via scoped cookie
     account/
       page.js
       AccountActions.js
@@ -138,6 +142,11 @@ app/api/catalog/search-data/route.js
 app/api/cart/resolve/route.js
 app/api/cart/account/route.js              Session-owned Cart GET and transactional identity mutations
 app/api/orders/route.js
+app/api/orders/[orderId]/route.js
+app/api/orders/[orderId]/confirmation/route.js
+app/api/guest-orders/access/route.js
+app/api/guest-orders/request-access/route.js
+app/api/guest-orders/[orderId]/invoice/route.js
 app/api/inquiries/route.js                 Public server-stored inquiry submission only
 app/api/invoices/[orderId]/route.js
 
@@ -206,7 +215,10 @@ lib/shopHeaderNavigation.mjs
   pure public Header Brand validation, first-five/overflow splitting, and active-route matching
 
 lib/shopOrders.js
-  Cart resolution, authenticated Checkout validation, Order/Invoice transaction, history/admin updates
+  Cart resolution, account/guest Checkout validation, Order/Invoice transaction, history/admin updates
+lib/guestOrderAccess.js                    Signed guest links, versioned access records, scoped sessions
+lib/guestOrderAccess.mjs                   Guest access token/cookie and keyed rate-limit helpers
+lib/orderConfirmationEmail.js              Resend confirmations, PDF attachment, and delivery state
 
 lib/shopInquiries.js                       Server-only inquiry context resolution, Firestore writes/list/status/count
 lib/partInquiry.mjs                        Pure inquiry validation, safe source-path normalization, Admin filtering

@@ -260,6 +260,8 @@ test('real account order query scopes history and invoice reconciliation to requ
   const service = await loadServerModule('../../lib/shopOrders.js', {
     'server-only': {}, './firebaseAdmin': { db, firebaseStorageBucket: {}, serverTimestamp: () => 'fixture-time' },
     './invoices/invoiceService': { generateInvoicePdfSafely: async () => {} },
+    './guestOrderAccess.js': { createGuestOrderAccessRecord: () => {} },
+    './guestOrderAccess.mjs': { GUEST_ORDER_ACCESS_COLLECTION: 'shopGuestOrderAccess', GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
   });
   const history = await service.getUserOrders(uid);
   assert.deepEqual(whereArguments, ['userId', '==', uid]);

@@ -12,9 +12,9 @@ const money = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR
 const unavailable = { missing_product: 'Product no longer available', inactive: 'Product no longer available', missing_price: 'Price unavailable', out_of_stock: 'Out of stock' };
 export default function CartDrawer() {
   const settings = useShopSettings();
-  const { items, lines, totalCents, valid, status, error, notice, accountUserId, isOpen, closeCart, removeItem, increment, decrement, resolve, retry } = useCart();
+  const { items, lines, totalCents, valid, status, error, notice, isOpen, closeCart, removeItem, increment, decrement, resolve, retry } = useCart();
   useEffect(() => { if (isOpen) void resolve(); }, [isOpen, resolve]);
-  const footer = items.length ? <div className={styles.footer}><div className={styles.total}><span>Total</span><strong>{money.format(totalCents / 100)}</strong></div>{valid ? <Link className={styles.checkout} href="/checkout" onClick={(event) => { closeCart(); if (!accountUserId) { event.preventDefault(); window.dispatchEvent(new Event('shop:checkout-auth')); } }}>Proceed to checkout</Link> : <button type="button" disabled>{status === 'loading' ? 'Checking cart…' : 'Proceed to checkout'}</button>}</div> : null;
+  const footer = items.length ? <div className={styles.footer}><div className={styles.total}><span>Total</span><strong>{money.format(totalCents / 100)}</strong></div>{valid ? <Link className={styles.checkout} href="/checkout" onClick={closeCart}>Proceed to checkout</Link> : <button type="button" disabled>{status === 'loading' ? 'Checking cart…' : 'Proceed to checkout'}</button>}</div> : null;
   return <ShopDrawer id="shop-cart-drawer" title="Cart" closeLabel="Close cart" open={isOpen} onClose={closeCart} footer={footer}><div className={styles.content}>
     {!items.length ? <div className={styles.empty}><span aria-hidden="true">□</span><h3>Your cart is empty</h3><p>Products you add will appear here.</p><button type="button" onClick={closeCart}>Continue shopping</button></div> : null}
     {status === 'loading' && items.length ? <p role="status">Refreshing cart…</p> : null}{error ? <p className={styles.error} role="alert">{error} <button type="button" onClick={() => retry()}>Retry</button></p> : null}
