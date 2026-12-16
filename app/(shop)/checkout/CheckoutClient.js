@@ -34,7 +34,7 @@ export default function CheckoutClient({ accountUid, guestMode = false, initialC
       if (response.status === 410 && result.code === 'ORDER_DELETED') {
         forgetCheckoutAttempt(window.localStorage, accountUid, saved);
         requestId.current = null;
-        setError('The previous order was deleted. Its saved checkout reference has been cleared. Your cart is ready for a new order.');
+        setError('');
         setRecovery('ready');
         return;
       }
@@ -99,7 +99,8 @@ export default function CheckoutClient({ accountUid, guestMode = false, initialC
           forgetCheckoutAttempt(window.localStorage, accountUid, requestId.current);
           requestId.current = null;
           setRecovery('ready');
-          throw new Error('The previous order was deleted. Its saved checkout reference has been cleared. Your cart is ready for a new order.');
+          setError('');
+          return;
         }
         if (response.status === 401 || response.status === 410) setRecovery(response.status === 410 ? 'deleted' : 'error');
         throw new Error(result.error || 'Unable to place the order.');
