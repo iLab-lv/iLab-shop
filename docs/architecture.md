@@ -130,7 +130,7 @@ Firebase Authentication is the identity provider. Shared profile: `users/{fireba
 
 Used by session-aware server behavior such as Account/Admin access and permission-aware pricing.
 
-Session-cookie creation and deletion require the shared same-origin check. It accepts the request's effective origin and configured `SHOP_PUBLIC_ORIGIN`, covering reverse proxies that rewrite host metadata. Authentication failures and the protected commerce/profile responses use private/no-store. S2 inspected the deployed Firestore/Storage rule source without changing it; see `shop-s2/INDEX.md` for the Shop deny boundaries and shared-Service permission finding.
+Session-cookie creation and deletion require the shared same-origin check. It accepts the request's effective origin and configured `SHOP_PUBLIC_ORIGIN`, covering reverse proxies that rewrite host metadata. If `Origin` is absent, it requires same-origin Fetch Metadata or a matching `Referer`; malformed or cross-origin `Origin` values are rejected. Authentication failures and the protected commerce/profile responses use private/no-store. S2 inspected the deployed Firestore/Storage rule source without changing it; see `shop-s2/INDEX.md` for the Shop deny boundaries and shared-Service permission finding.
 
 ### Bearer token
 `lib/auth/serverAuth.js` verifies Firebase ID tokens from protected browser requests.
