@@ -93,7 +93,17 @@ export default function CheckoutClient({ accountUid, guestMode = false, initialC
       requestId.current = navigator.locks ? await navigator.locks.request(`ilab-checkout:${identity}`, begin) : begin();
       const response = await fetch('/shop/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer, saveToProfile: guestMode ? false : saveToProfile, guestCheckout: guestMode, fulfillmentMethod, pickupLocationId: fulfillmentMethod === 'pickup' ? pickupLocationId : null, delivery, paymentMethod, items: cart.items, expectedTotalCents: totalCents, requestId: requestId.current, ...(accountUid ? { expectedUid: accountUid } : {}) }) });
       const result = await response.json();
-      if (!response.ok) { if (response.status === 409) await cart.resolve(); if (response.status === 401 || response.status === 410) setRecovery(response.status === 410 ? 'deleted' : 'error'); throw new Error(result.error || 'Unable to place the order.'); }
+      if (!response.ok) {
+        if (response.status === 409) await cart.resolve();
+        if (response.status === 410 && result.code === 'ORDER_DELETED') {
+          forgetCheckoutAttempt(window.localStorage, accountUid, requestId.current);
+          requestId.current = null;
+          setRecovery('ready');
+          throw new Error('The previous order was deleted. Its saved checkout reference has been cleared. Your cart is ready for a new order.');
+        }
+        if (response.status === 401 || response.status === 410) setRecovery(response.status === 410 ? 'deleted' : 'error');
+        throw new Error(result.error || 'Unable to place the order.');
+      }
       if (!result.order?.id) throw new Error('The order response was incomplete. Please contact support before retrying.');
       setOrder({ ...result.order, profileSaveFailed: result.profileSaved === false, confirmationEmailStatus: result.emailStatus });
       setOrderPlaced(true);
