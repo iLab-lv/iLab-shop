@@ -220,7 +220,7 @@ Firestore transaction:
   validate active/stock/valid retail and applicable price
   recalculate product subtotal and server-authoritative fulfillment fee/grand total
   compare displayed expected total
-  for guest orders, enforce bounded IP/email order limits and create versioned guest-access metadata
+  for guest orders, enforce bounded IP/email order limits
   allocate shopInvoiceSequences/{Riga year}
   store #YYYY-NNNNNN Order reference from the allocated year/number
   create Order + shopInvoices/{orderId} snapshot
@@ -230,10 +230,10 @@ after commit:
   upload privately to Firebase Storage
   update operational PDF metadata
   send a Resend confirmation with the PDF attached using an idempotency key
-  for guest orders, include a signed order-specific link; email failures are recorded and can be retried
+  email the order summary and attached PDF invoice; email failures are recorded
 after Order creation, when explicitly requested for account checkout:
   update only the authenticated User's allowed Checkout defaults
-render an in-place confirmation with invoice actions; guests also get an order-scoped HttpOnly session cookie, and account Orders remain visible in Account history
+render an in-place confirmation; guests are directed to keep the email with their order summary and attached invoice, and account Orders remain visible in Account history
 ```
 
 Client totals are never authoritative.
@@ -244,9 +244,9 @@ The request UUID acts as the Firestore Order document ID/idempotency reference. 
 
 The human-facing Order reference reuses the same yearly sequence as its Invoice (`#2026-000015` and `SH - 2026 - 000015`). `lib/orderDisplay.mjs` owns the shared Order reference/summary/filter display helpers; it does not allocate numbers.
 
-Account invoice downloads use `/api/invoices/[orderId]` and require the owning active account or an authorized administrator. Guest orders use an order-specific signed email link carried in the URL fragment, exchanged by an explicit same-origin POST for an HttpOnly, SameSite cookie; the session grants access only to that guest order and expires after 30 days. Guest invoice routes stream the private Storage object; if missing, they regenerate the same PDF from the immutable Invoice snapshot without allocating a number. The guest link can be reissued by matching the order email; responses do not disclose whether an order/email matched.
+Account invoice downloads use `/api/invoices/[orderId]` and require the owning active account or an authorized administrator. Guest customers receive their order number, item/total/fulfillment/payment details, and the PDF invoice attached to the confirmation email. Guest order and invoice data are not retrievable through a public browser route; if the email is unavailable, the customer must contact Shop support. Invoice PDFs are stored privately in Firebase Storage; if a PDF is missing, the same document can be regenerated from the immutable Invoice snapshot without allocating a number.
 
-Resend configuration is server-only: `RESEND_API_KEY`, `SHOP_ORDER_FROM_EMAIL`, and `SHOP_PUBLIC_ORIGIN`. Guest access additionally requires a 32-byte-or-longer `GUEST_ORDER_LINK_SECRET`. Resend API errors do not roll back an Order; `confirmationEmail` metadata records delivery state and the owner can retry.
+Resend configuration is server-only: `RESEND_API_KEY`, `SHOP_ORDER_FROM_EMAIL`, and `SHOP_PUBLIC_ORIGIN`. Guest checkout requires email delivery configuration. Resend API errors do not roll back an Order; `confirmationEmail` metadata records delivery state. Active account owners and authorized administrators can retry delivery; anonymous customers contact Shop support if delivery fails.
 
 ## Part inquiries
 The shared public `PartInquiryCard` is placed at the end of Model and Brand pages and the actual global Search results panel. Brand, Model, and Search inquiries as well as Product availability requests all open the same ShopShell-owned fullscreen panel instead of expanding inline. Product cards, Search Product results, and Product detail show the Product-availability trigger when the canonical purchase resolver reports `out_of_stock`. Product requests submit the Product ID to `POST /shop/api/inquiries`; the server resolves current Product identity, price eligibility, stock, and compatible Model names, then stores a Product snapshot in the existing `shopInquiries` collection. The Product name populates `requestedPart` only for this `source: "product"` request; generic Model/Brand/Search inquiries still require customer-entered requested parts. Authenticated profile data is optionally loaded through the existing protected Profile API for editable contact prefill; guests remain supported and submission never writes to Profile. Availability requests create no Order/Invoice and do not reserve stock or collect payment. The Admin-only `/admin/inquiries` page reads through an authorized Admin API and can update only inquiry status. The Dashboard counts all `new` inquiries, including availability requests. Email notification is intentionally not implemented yet.
@@ -283,7 +283,6 @@ shopDevices
 shopProductTypes
 shopCarts
 shopOrders
-shopGuestOrderAccess
 shopGuestCheckoutLimits
 shopInquiries
 shopInvoices
@@ -324,7 +323,7 @@ For public cross-app navigation, `shopProducts.modelIds` resolve to `shopDevices
 ### shopOrders
 Orders preserve historical customer/contact/company/billing-address, Product, price, and tax snapshots. Invoice buyers derive from the Order snapshot; neither historical Order nor Invoice data reads live Profile values. See `domain-rules.md`.
 
-Checkout persists an account- or guest-scoped UUID (no customer data) before submission and recovers through owner-only `GET /api/orders/[orderId]`; guest recovery also requires the matching order cookie. The reference is retained until the customer explicitly starts another order. `shopOrderRequests/{UUID}` stores a minimal owner/deleted receipt when an Order is permanently deleted, preventing delayed retries from recreating it. Receipts have no automatic expiry. `shopGuestOrderAccess/{orderId}` stores only the guest access version, expiry and resend throttle, never the signed token. Rate-limit records store keyed hashes rather than raw IP/email values.
+Checkout persists an account- or guest-scoped UUID (no customer data) before submission and recovers Orders through owner-only `GET /api/orders/[orderId]`; anonymous guest Orders are not returned by that endpoint. A guest checkout retry resubmits the same UUID, allowing the server to return the same Order without deducting stock or allocating another invoice. The reference is retained until the customer explicitly starts another order. `shopOrderRequests/{UUID}` stores a minimal owner/deleted receipt when an Order is permanently deleted, preventing delayed retries from recreating it. Receipts have no automatic expiry. Rate-limit records store keyed hashes rather than raw IP/email values.
 
 Invoice PDF operational metadata coordinates a five-minute generation lease, unique private object paths and a deletion marker. Accounting snapshots remain immutable. Firestore/Storage are not atomic together; crash-related private orphan cleanup remains an operational concern. See [S2.1](shop-s2-1/INDEX.md).
 

@@ -31,8 +31,7 @@ async function service(rows) {
   const api = await loadServerModule('../../lib/shopOrders.js', {
     'server-only': {}, './firebaseAdmin': { db: store.db, firebaseStorageBucket: {}, serverTimestamp: () => new Date() },
     './invoices/invoiceService': { generateInvoicePdfSafely: async () => null },
-    './guestOrderAccess.js': { createGuestOrderAccessRecord: () => {} },
-    './guestOrderAccess.mjs': { GUEST_ORDER_ACCESS_COLLECTION: 'shopGuestOrderAccess', GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
+    './guestCheckoutProtection.mjs': { GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
   });
   return { ...api, ...store };
 }
@@ -62,8 +61,6 @@ test('recovery API gives private controlled missing, expired and unavailable res
   const route = await loadServerModule('../../app/api/orders/[orderId]/route.js', {
     '../../../../lib/auth/sessionAuth': { getSessionUserProfile: async () => session },
     '../../../../lib/shopOrders': { getCheckoutOrder: async () => { if (current === 'missing' || current === 'authentication_required') return null; throw new Error(current); }, serializeOrder: (order, id) => ({ ...order, id }) },
-    'next/headers': { cookies: async () => ({ get: () => null }) },
-    '../../../../lib/guestOrderAccess': { getGuestOrderCookieAccess: async () => null },
   });
   for (const [mode, status] of [['missing', 404], ['authentication_required', 404], ['order_deleted', 410], ['invalid_order', 400], ['unavailable', 503]]) {
     current = mode;

@@ -21,8 +21,7 @@ async function ordersHarness(overrides = {}) {
   const api = await loadServerModule('../../lib/shopOrders.js', {
     'server-only': {}, './firebaseAdmin': { db: store.db, firebaseStorageBucket: {}, serverTimestamp: () => new Date('2026-11-03T12:00:00Z') },
     './invoices/invoiceService': { generateInvoicePdfSafely: async () => { pdfAttempts += 1; } },
-    './guestOrderAccess.js': { createGuestOrderAccessRecord: (transaction, id, now) => transaction.create(store.db.collection('shopGuestOrderAccess').doc(id), { orderId: id, version: 1, linkExpiresAt: now + 30 * 24 * 60 * 60 * 1000, createdAt: new Date(now), updatedAt: new Date(now) }) },
-    './guestOrderAccess.mjs': { GUEST_ORDER_ACCESS_COLLECTION: 'shopGuestOrderAccess', GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
+    './guestCheckoutProtection.mjs': { GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
   });
   return { ...store, ...api, pdfAttempts: () => pdfAttempts };
 }
@@ -40,14 +39,14 @@ test('real order transaction recalculates price, snapshots invoice and subtracts
   assert.equal(h.pdfAttempts(), 1);
 });
 
-test('guest order uses retail pricing, creates scoped access and enforces a transactional rate limit', async () => {
+test('guest order uses retail pricing and enforces a transactional rate limit without access records', async () => {
   const h = await ordersHarness({ stockQty: 5 });
   const rateKey = 'email_' + 'a'.repeat(64);
   const order = await h.createOrder(payload(), null, { guestRateLimitKeys: [rateKey] });
   assert.equal(order.userId, null);
   assert.equal(order.items[0].unitPriceCents, 1000);
   assert.equal(order.items[0].priceSource, 'retail');
-  assert.equal(h.rows()[`shopGuestOrderAccess/${order.id}`].orderId, order.id);
+  assert.equal(h.rows()[`shopGuestOrderAccess/${order.id}`], undefined);
   assert.equal(h.rows()[`shopGuestCheckoutLimits/${rateKey}`].count, 1);
   assert.equal(h.rows()['shopProducts/p'].stockQty, 4);
   assert.deepEqual(h.rows()[`shopCarts/${uid}`].items[0], { productId: 'p', quantity: 3 });
@@ -106,9 +105,7 @@ test('Order route independently rejects unauthenticated requests, cross-origin r
     '../../../lib/auth/userProfiles': { updateCustomerProfileDefaults: async () => {} },
     '../../../lib/orderSubmission.mjs': { createOrderWithProfileDefaults: async (input, session, { createOrder }) => ({ order: await createOrder(input, session), profileSaved: null }) },
     '../../../lib/auth/requestOrigin.mjs': { isSameOriginRequest: (request) => request.headers.get('origin') === 'https://ilab.lv' },
-    'next/headers': { cookies: async () => ({ set: () => {} }) },
-    '../../../lib/guestOrderAccess': { createGuestOrderSession: async () => ({ token: 'test-session' }) },
-    '../../../lib/guestOrderAccess.mjs': { GUEST_ORDER_ACCESS_COOKIE: 'ilab_shop_guest_order', getGuestCheckoutRateLimitKeys: () => [], isGuestOrderAccessConfigured: () => false },
+    '../../../lib/guestCheckoutProtection.mjs': { getGuestCheckoutRateLimitKeys: () => [], isGuestCheckoutConfigured: () => false },
     '../../../lib/orderConfirmationEmail': { sendOrderConfirmation: async () => ({ sent: false, status: 'not_configured' }) },
   });
   const request = (origin = 'https://ilab.lv') => new Request('https://ilab.lv/shop/api/orders', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload(), ...(currentSession ? { expectedUid: currentSession.token.uid } : {}) }) });

@@ -1,9 +1,7 @@
-import { cookies } from 'next/headers';
 import { getSessionUserProfile } from '../../../../lib/auth/sessionAuth';
 import { hasPermission, isActiveUser, PERMISSIONS } from '../../../../lib/auth/roles.mjs';
 import { getInvoice, getInvoicePdf } from '../../../../lib/invoices/invoiceService';
 import { getOrderAccessIdentity } from '../../../../lib/shopOrders';
-import { getGuestOrderCookieAccess } from '../../../../lib/guestOrderAccess';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -20,18 +18,14 @@ export async function GET(request, { params }) {
 
     const isAdmin = Boolean(activeSession && hasPermission(activeSession.profile, PERMISSIONS.ACCESS_SHOP_ADMIN));
     let orderIdentity = null;
-    let guestOrder = null;
     if (!isAdmin && activeSession) {
       orderIdentity = await getOrderAccessIdentity(orderId);
       if (orderIdentity?.userId !== activeSession.token.uid) return failure('You cannot access this invoice.', 403);
-    } else if (!isAdmin) {
-      guestOrder = await getGuestOrderCookieAccess(orderId, await cookies());
-      if (!guestOrder) return failure('Authentication is required.', 401);
-    }
+    } else if (!isAdmin) return failure('Authentication is required.', 401);
 
     const invoice = await getInvoice(orderId);
     if (!invoice) return failure('Invoice not found.', 404);
-    if (!isAdmin && invoice.userId !== (orderIdentity?.userId ?? guestOrder?.userId ?? null)) return failure('Invoice not found.', 404);
+    if (!isAdmin && invoice.userId !== orderIdentity?.userId) return failure('Invoice not found.', 404);
 
     const { buffer, filename } = await getInvoicePdf(orderId);
     const disposition = new URL(request.url).searchParams.get('view') === '1' ? 'inline' : 'attachment';

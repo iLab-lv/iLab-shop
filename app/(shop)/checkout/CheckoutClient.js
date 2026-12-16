@@ -31,14 +31,21 @@ export default function CheckoutClient({ accountUid, guestMode = false, initialC
       const response = await fetch(`/shop/api/orders/${encodeURIComponent(saved)}`, { cache: 'no-store', signal });
       const result = await response.json();
       if (signal?.aborted) return;
+      if (response.status === 410 && result.code === 'ORDER_DELETED') {
+        forgetCheckoutAttempt(window.localStorage, accountUid, saved);
+        requestId.current = null;
+        setError('The previous order was deleted. Its saved checkout reference has been cleared. Your cart is ready for a new order.');
+        setRecovery('ready');
+        return;
+      }
       if (response.status === 404) { setRecovery('ready'); return; }
       if (!response.ok) { setRecovery(response.status === 410 ? 'deleted' : 'error'); setError(result.error || 'Unable to check your previous order. Retry before placing another order.'); return; }
-      if (!result.order?.id || (result.order.userId ?? null) !== accountUid) throw new Error(guestMode ? 'Open the secure access link from your order email to retrieve this order.' : 'Your account changed. Sign in again to recover checkout.');
+      if (!result.order?.id || (result.order.userId ?? null) !== accountUid) throw new Error('Your account changed. Sign in again to recover checkout.');
       setOrder(result.order); setOrderPlaced(true); setRecovery('ready');
     } catch (failure) {
       if (!signal?.aborted) { setRecovery('error'); setError(failure instanceof TypeError ? 'Unable to connect. Check your connection, then check your previous order again.' : failure.message || 'Unable to check your previous order.'); }
     }
-  }, [accountUid, guestMode, setOrderPlaced]);
+  }, [accountUid, setOrderPlaced]);
   useEffect(() => {
     const controller = new AbortController();
     // Hydrate browser storage after mount; cancelled mounts must not start recovery.
@@ -50,7 +57,7 @@ export default function CheckoutClient({ accountUid, guestMode = false, initialC
     try {
       forgetCheckoutAttempt(window.localStorage, accountUid, requestId.current);
       requestId.current = null; setOrder(null); setError(''); setRecovery('ready'); setOrderPlaced(false);
-      await completeOrder();
+      if (accountUid) await completeOrder();
     } catch { setError('Unable to clear the saved checkout reference. Check Account orders before continuing.'); }
   }
   async function retryConfirmationEmail() {
@@ -97,7 +104,7 @@ export default function CheckoutClient({ accountUid, guestMode = false, initialC
   }
   if (recovery === 'checking') return <main className={styles.page}><p role="status">Checking your previous checkout…</p></main>;
   if (recovery === 'error' || recovery === 'deleted') return <main className={styles.page}><section className={styles.recovery}><h1>Check your order</h1><p role="alert">{error}</p><div className={styles.confirmationActions}><button type="button" onClick={() => void recover()}>Check again</button><Link href="/account#orders">Sign in / view Account orders</Link>{recovery === 'deleted' ? <button type="button" onClick={() => void startAnotherOrder()}>Start a new checkout</button> : null}</div></section></main>;
-  if (order) { const invoiceUrl=order.userId == null ? `/shop/api/guest-orders/${encodeURIComponent(order.id)}/invoice` : `/shop/api/invoices/${encodeURIComponent(order.id)}`; const guestOrderUrl=`/guest-order/${encodeURIComponent(order.id)}`; const emailStatus=order.confirmationEmailStatus ?? order.confirmationEmail?.status; return <main className={styles.page}><header><p>Checkout</p><h1>{order.orderStatus === 'cancelled' ? 'Order cancelled' : 'Order placed'}</h1></header><section className={styles.confirmation} role="status"><div><strong>Order {order.orderStatus}</strong><small>Order {getOrderDisplayReference(order)} is saved. Payment status: {order.paymentStatus}.</small>{order.invoice?<small>Invoice {order.invoice.number}</small>:null}</div>{order.profileSaveFailed?<p>Your order was placed, but your reusable account details could not be saved. You can update them in Profile.</p>:null}{order.paymentMethod==='bank_transfer'&&order.invoice?<p>Use the invoice number as the payment reference.</p>:null}{emailStatus !== 'sent' ? <p role="status">Your order is placed, but the confirmation email has not been sent yet. You can retry now.</p> : <p>A confirmation and invoice were sent to {order.customer.email}.</p>}{error?<p role="alert">{error}</p>:null}<div className={styles.confirmationActions}>{order.invoice?<><a href={`${invoiceUrl}?view=1`} target="_blank" rel="noreferrer">View invoice</a><a href={invoiceUrl}>Download invoice</a></>:null}{order.userId == null ? <Link href={guestOrderUrl}>Secure order page</Link> : <Link href="/account#orders">View orders in Account</Link>}{emailStatus !== 'sent' ? <button type="button" disabled={retryingEmail} onClick={() => void retryConfirmationEmail()}>{retryingEmail ? 'Sending…' : 'Retry confirmation email'}</button> : null}<button type="button" onClick={() => void startAnotherOrder()}>Start another order</button></div></section></main>; }
+  if (order) { const invoiceUrl=`/shop/api/invoices/${encodeURIComponent(order.id)}`; const guestOrder=order.userId == null; const emailStatus=order.confirmationEmailStatus ?? order.confirmationEmail?.status; return <main className={styles.page}><header><p>Checkout</p><h1>{order.orderStatus === 'cancelled' ? 'Order cancelled' : 'Order placed'}</h1></header><section className={styles.confirmation} role="status"><div><strong>Order {order.orderStatus}</strong><small>Order {getOrderDisplayReference(order)} is saved. Payment status: {order.paymentStatus}.</small>{order.invoice?<small>Invoice {order.invoice.number}</small>:null}</div>{order.profileSaveFailed?<p>Your order was placed, but your reusable account details could not be saved. You can update them in Profile.</p>:null}{order.paymentMethod==='bank_transfer'&&order.invoice?<p>Use the invoice number as the payment reference.</p>:null}{emailStatus !== 'sent' ? <p role="status">Your order is placed, but the confirmation email has not been sent yet.{guestOrder ? ' Please contact us so we can send your order details and invoice.' : ' You can retry now.'}</p> : <p>A confirmation and invoice were sent to {order.customer.email}.</p>}{error?<p role="alert">{error}</p>:null}<div className={styles.confirmationActions}>{order.invoice && !guestOrder?<><a href={`${invoiceUrl}?view=1`} target="_blank" rel="noreferrer">View invoice</a><a href={invoiceUrl}>Download invoice</a></>:null}{guestOrder ? <p>{emailStatus === 'sent' ? 'Your order details and PDF invoice are in the confirmation email.' : 'Your order is saved. Contact Shop support to receive your order details and invoice.'}</p> : <Link href="/account#orders">View orders in Account</Link>}{emailStatus !== 'sent' && !guestOrder ? <button type="button" disabled={retryingEmail} onClick={() => void retryConfirmationEmail()}>{retryingEmail ? 'Sending…' : 'Retry confirmation email'}</button> : null}<button type="button" onClick={() => void startAnotherOrder()}>Start another order</button></div></section></main>; }
   if (cart.status === 'loading') return <main className={styles.page}><p role="status">Checking cart…</p></main>;
   if (!cart.items.length) return <main className={styles.page}><section className={styles.empty}><h1>Your cart is empty</h1><p>Add products before checking out.</p><Link href="/">Browse the catalog</Link></section></main>;
   return <main className={styles.page}><header><p>Secure checkout</p><h1>Checkout</h1></header><form id={CHECKOUT_FORM_ID} className={styles.layout} onSubmit={submit} aria-busy={submitting}><div className={styles.forms}>
