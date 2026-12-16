@@ -14,8 +14,7 @@ async function harness({ rows = {}, timestamp = () => new Date('2026-11-03T12:00
     'server-only': {},
     './firebaseAdmin': { db: store.db, firebaseStorageBucket: { file: () => ({ delete: pdfDelete }) }, serverTimestamp: timestamp },
     './invoices/invoiceService': { generateInvoicePdfSafely: async () => {} },
-    './guestOrderAccess.js': { createGuestOrderAccessRecord: () => {} },
-    './guestOrderAccess.mjs': { GUEST_ORDER_ACCESS_COLLECTION: 'shopGuestOrderAccess', GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
+    './guestCheckoutProtection.mjs': { GUEST_ORDER_RATE_LIMIT_COLLECTION: 'shopGuestCheckoutLimits' },
   });
   return { ...store, ...api };
 }

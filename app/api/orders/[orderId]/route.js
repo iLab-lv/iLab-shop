@@ -1,8 +1,5 @@
 import { getSessionUserProfile } from '../../../../lib/auth/sessionAuth';
 import { getCheckoutOrder } from '../../../../lib/shopOrders';
-import { cookies } from 'next/headers';
-import { getGuestOrderCookieAccess } from '../../../../lib/guestOrderAccess';
-import { serializeOrder } from '../../../../lib/shopOrders';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -10,9 +7,7 @@ export async function GET(_request, { params }) {
   try {
     const session = await getSessionUserProfile();
     const { orderId } = await params;
-    const accountOrder = await getCheckoutOrder(orderId, session);
-    const guestOrder = accountOrder ? null : await getGuestOrderCookieAccess(orderId, await cookies());
-    const order = accountOrder ?? (guestOrder ? serializeOrder(guestOrder, guestOrder.id) : null);
+    const order = await getCheckoutOrder(orderId, session);
     return Response.json(order ? { order } : { error: 'Order not found.' }, { status: order ? 200 : 404, headers });
   } catch (error) {
     if (error.message === 'invalid_order') return Response.json({ error: 'Invalid order reference.' }, { status: 400, headers });

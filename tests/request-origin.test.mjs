@@ -26,7 +26,7 @@ test('accepts configured public origin when a proxy rewrites request host metada
   const previousOrigin = process.env.SHOP_PUBLIC_ORIGIN;
   process.env.SHOP_PUBLIC_ORIGIN = 'https://ilab.lv';
   try {
-    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/guest-orders/access', {
+    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/orders', {
       origin: 'https://ilab.lv',
       host: 'internal:3000',
       'x-forwarded-host': 'deployment.internal',
@@ -42,26 +42,26 @@ test('uses same-origin fetch metadata when the browser omits Origin', () => {
   const previousOrigin = process.env.SHOP_PUBLIC_ORIGIN;
   process.env.SHOP_PUBLIC_ORIGIN = 'https://ilab.lv';
   try {
-    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/guest-orders/access', {
+    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/orders', {
       'x-forwarded-host': 'deployment.internal',
       'x-forwarded-proto': 'https',
       'sec-fetch-site': 'same-origin',
     })), true);
-    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/guest-orders/access', {
+    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/orders', {
       'x-forwarded-host': 'deployment.internal',
       'x-forwarded-proto': 'https',
       'sec-fetch-site': 'cross-site',
     })), false);
-    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/guest-orders/access', {
+    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/orders', {
       origin: 'null',
       'x-forwarded-host': 'deployment.internal',
       'x-forwarded-proto': 'https',
       'sec-fetch-site': 'same-origin',
     })), true);
-    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/guest-orders/access', {
+    assert.equal(isSameOriginRequest(request('http://internal:3000/shop/api/orders', {
       'x-forwarded-host': 'deployment.internal',
       'x-forwarded-proto': 'https',
-      referer: 'https://ilab.lv/shop/guest-order/access',
+      referer: 'https://ilab.lv/shop/checkout',
     })), true);
   } finally {
     if (previousOrigin === undefined) delete process.env.SHOP_PUBLIC_ORIGIN;
