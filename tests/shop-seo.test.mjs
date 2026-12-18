@@ -1,19 +1,48 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { buildBreadcrumbStructuredData, buildProductStructuredData, buildShopPageMetadata, serializeJsonLd, shopCanonicalUrl } from '../lib/shopSeo.mjs';
+import {
+  buildBreadcrumbStructuredData,
+  buildProductStructuredData,
+  buildShopPageMetadata,
+  isProductIndexable,
+  isShopIndexingEnabled,
+  serializeJsonLd,
+  shopCanonicalUrl,
+} from '../lib/shopSeo.mjs';
 import { createShopSitemapHandler } from '../lib/shopSitemapResponse.mjs';
 import nextConfig from '../next.config.mjs';
 
-test('canonical URL generation always uses the public host and exactly one /shop prefix', () => {
+test('canonical URL generation always uses the public host and enforces staging/unpriced noindex gates', () => {
   assert.equal(shopCanonicalUrl('/'), 'https://ilab.lv/shop');
   assert.equal(shopCanonicalUrl('/iphone/iphone-15'), 'https://ilab.lv/shop/iphone/iphone-15');
   assert.equal(shopCanonicalUrl('/shop/product/display'), 'https://ilab.lv/shop/product/display');
   assert.throws(() => shopCanonicalUrl('/product?a=1'), /without query/);
-  const metadata = buildShopPageMetadata({ title: 'Parts', description: 'Factual description.', path: '/iphone' });
-  assert.equal(metadata.alternates.canonical, 'https://ilab.lv/shop/iphone');
-  assert.equal(metadata.openGraph.url, metadata.alternates.canonical);
-  assert.equal(metadata.robots, undefined);
-  assert.deepEqual(buildShopPageMetadata({ title: 'Account', description: 'Private.', path: '/account', noindex: true }).robots, { index: false, follow: true });
+
+  // Staging gate defaults to noindex, follow unless SHOP_INDEXING_ENABLED === 'true'.
+  assert.equal(isShopIndexingEnabled({}), false);
+  assert.equal(isShopIndexingEnabled({ SHOP_INDEXING_ENABLED: 'false' }), false);
+  assert.equal(isShopIndexingEnabled({ SHOP_INDEXING_ENABLED: 'true' }), true);
+
+  const stagingMeta = buildShopPageMetadata({ title: 'Parts', description: 'Factual description.', path: '/iphone', indexingEnabled: false });
+  assert.equal(stagingMeta.alternates.canonical, 'https://ilab.lv/shop/iphone');
+  assert.equal(stagingMeta.openGraph.url, stagingMeta.alternates.canonical);
+  assert.deepEqual(stagingMeta.robots, { index: false, follow: true });
+
+  const liveMeta = buildShopPageMetadata({ title: 'Parts', description: 'Factual description.', path: '/iphone', indexingEnabled: true });
+  assert.equal(liveMeta.robots, undefined);
+  assert.deepEqual(buildShopPageMetadata({ title: 'Account', description: 'Private.', path: '/account', noindex: true, indexingEnabled: true }).robots, { index: false, follow: true });
+
+  // Unpriced or inactive products remain non-indexable even after launch.
+  assert.equal(isProductIndexable({ status: 'active', retailPriceCents: 2500 }), true);
+  assert.equal(isProductIndexable({ status: 'active', retailPriceCents: null }), false);
+  assert.equal(isProductIndexable({ status: 'active', retailPriceCents: 0 }), false);
+  assert.equal(isProductIndexable({ status: 'inactive', retailPriceCents: 2500 }), false);
+});
+
+test('Shop Vercel config pins serverless execution to EU Stockholm (arn1)', async () => {
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.deepEqual(config.regions, ['arn1']);
 });
 
 test('Shop API responses receive noindex headers under the configured basePath', async () => {
@@ -56,7 +85,7 @@ test('sitemap handler returns unique public XML and a cacheable hourly response'
   let time = 0;
   const handler = createShopSitemapHandler({
     now: () => time,
-    getData: async () => { reads++; return { devices: [{ id: 'b', type: 'brand', slug: 'iphone', status: 'active' }], products: [{ slug: 'display', status: 'active', updatedAt: '2026-10-01T00:00:00Z' }] }; },
+    getData: async () => { reads++; return { devices: [{ id: 'b', type: 'brand', slug: 'iphone', status: 'active' }], products: [{ slug: 'display', status: 'active', retailPriceCents: 2900, updatedAt: '2026-10-01T00:00:00Z' }] }; },
   });
   const first = await handler();
   assert.equal(first.status, 200);
@@ -105,7 +134,7 @@ test('sitemap refuses empty or invalid catalog results instead of publishing a f
 });
 
 test('large catalogs split into a sitemap index and numbered query sections below 50,000 URLs', async () => {
-  const products = Array.from({ length: 50001 }, (_, index) => ({ slug: `part-${index}`, status: 'active' }));
+  const products = Array.from({ length: 50001 }, (_, index) => ({ slug: `part-${index}`, status: 'active', retailPriceCents: 1500 }));
   const handler = createShopSitemapHandler({ getData: async () => ({ devices: [], products }) });
   const request = (part) => new Request(`https://ilab.lv/shop/sitemap.xml${part === null ? '' : `?part=${part}`}`);
   const index = await handler(request(null));
