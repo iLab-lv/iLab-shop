@@ -12,7 +12,7 @@ import { getPublicShopSettings } from '../../../../lib/shopSettings';
 import ServiceLinkCard from '../../../components/shop/ServiceLinkCard';
 import { resolveProductLine } from '../../../../lib/commerce.mjs';
 import { cache } from 'react';
-import { buildProductStructuredData, buildShopPageMetadata, serializeJsonLd } from '../../../../lib/shopSeo.mjs';
+import { buildProductStructuredData, buildShopPageMetadata, isProductIndexable, serializeJsonLd } from '../../../../lib/shopSeo.mjs';
 import ShopTrustHighlights from '../../../components/shop/ShopTrustHighlights';
 import PartInquiryCard from '../../../components/shop/PartInquiryCard';
 
@@ -26,7 +26,12 @@ export async function generateMetadata({ params }) {
   const { slug } = await params;
   const data = await loadProduct(slug, false);
   if (!data) notFound();
-  return buildShopPageMetadata({ title: data.product.metaTitle?.trim() || `${data.product.name} | iLab Shop`, description: data.product.metaDescription?.trim() || data.product.description || `View ${data.product.name} at iLab Shop.`, path: `/product/${data.product.slug}` });
+  return buildShopPageMetadata({
+    title: data.product.metaTitle?.trim() || `${data.product.name} | iLab Shop`,
+    description: data.product.metaDescription?.trim() || data.product.description || `View ${data.product.name} at iLab Shop.`,
+    path: `/product/${data.product.slug}`,
+    noindex: !isProductIndexable(data.product),
+  });
 }
 
 export default async function ProductPage({ params }) {

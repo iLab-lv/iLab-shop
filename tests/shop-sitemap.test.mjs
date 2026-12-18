@@ -29,20 +29,20 @@ test('sitemap contains active Brands and valid active Model routes, but no Serie
   ]);
 });
 
-test('sitemap includes active products, excludes invalid or inactive slugs, and deduplicates canonical URLs', () => {
+test('sitemap includes priced active products, excludes unpriced/invalid/inactive SKUs, and deduplicates canonical URLs', () => {
   const entries = buildShopSitemap({ products: [
-    { slug: 'display-for-iphone-15', status: 'active' },
+    { slug: 'display-for-iphone-15', status: 'active', retailPriceCents: 8900 },
     { slug: 'unpriced-part', status: 'active', retailPriceCents: null, stockQty: 8 },
+    { slug: 'zero-priced-part', status: 'active', retailPriceCents: 0, stockQty: 5 },
     { slug: 'sold-out-part', status: 'active', retailPriceCents: 2500, stockQty: 0 },
-    { slug: 'display-for-iphone-15', status: 'active' },
-    { slug: 'hidden-product', status: 'inactive' },
-    { slug: '', status: 'active' },
-    { slug: 'query?type=display', status: 'active' },
+    { slug: 'display-for-iphone-15', status: 'active', retailPriceCents: 8900 },
+    { slug: 'hidden-product', status: 'inactive', retailPriceCents: 1900 },
+    { slug: '', status: 'active', retailPriceCents: 1900 },
+    { slug: 'query?type=display', status: 'active', retailPriceCents: 1900 },
   ] });
   assert.deepEqual(urls(entries), [
     `${SHOP_SITEMAP_ORIGIN}/shop`,
     `${SHOP_SITEMAP_ORIGIN}/shop/product/display-for-iphone-15`,
-    `${SHOP_SITEMAP_ORIGIN}/shop/product/unpriced-part`,
     `${SHOP_SITEMAP_ORIGIN}/shop/product/sold-out-part`,
   ]);
   assert.ok(entries.every(({ url }) => url.startsWith('https://ilab.lv/shop/') || url === 'https://ilab.lv/shop'));
@@ -56,8 +56,8 @@ test('lastModified accepts Firestore Timestamp and valid legacy strings, omittin
   assert.equal(normalizeSitemapLastModified('not-a-date'), undefined);
   assert.equal(normalizeSitemapLastModified(undefined), undefined);
   const entries = buildShopSitemap({ products: [
-    { slug: 'with-date', status: 'active', updatedAt: timestamp },
-    { slug: 'without-date', status: 'active' },
+    { slug: 'with-date', status: 'active', retailPriceCents: 1200, updatedAt: timestamp },
+    { slug: 'without-date', status: 'active', retailPriceCents: 1200 },
   ] });
   assert.equal(entries[1].lastModified.toISOString(), '2026-10-14T12:30:00.000Z');
   assert.equal(Object.hasOwn(entries[2], 'lastModified'), false);
